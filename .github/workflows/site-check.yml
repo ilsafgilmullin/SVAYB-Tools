@@ -37,7 +37,5 @@ jobs:
           python-version: '3.x'
       - name: Check published home and Trip pages
         env:
-          SITE_URL: ${{ secrets.SITE_URL }}
-        run: |
-          if [ -z "$SITE_URL" ]; then echo "SITE_URL secret is not set; remote monitoring skipped."; exit 0; fi
-          python3 scripts/monitor_site.py
+          SITE_URL: https://svayb-tools.sourcecraft.site/
+        run: python3 scripts/monitor_site.py

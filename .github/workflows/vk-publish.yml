@@ -1,0 +1,88 @@
+name: VK - first publication
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/vk-publish.yml']
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: 'Publish one real post to SVAYB Tools VK (check wall first)'
+        type: boolean
+        default: false
+        required: true
+permissions: {}
+concurrency:
+  group: svayb-vk-first-post
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Validate configuration or publish one approved post
+        env:
+          VK_ACCESS_TOKEN: ${{ secrets.VK_ACCESS_TOKEN }}
+          PUBLISH: ${{ github.event_name == 'workflow_dispatch' && inputs.publish }}
+        run: |
+          python3 - <<'PY'
+          import hashlib
+          import json
+          import os
+          import sys
+          import urllib.parse
+          import urllib.request
+          import urllib.error
+
+          owner = -243960928
+          message = """Как рассчитать бюджет поездки на 5 дней?
+
+          Пример для двоих: транспорт — 12 000 ₽, жильё — 15 000 ₽, питание — 10 000 ₽, развлечения и покупки — 8 000 ₽, резерв — 5 000 ₽.
+
+          Итого: 50 000 ₽. После вычета транспорта, жилья и резерва остаётся 18 000 ₽, или 3 600 ₽ в день на двоих.
+
+          Это условный пример, а не актуальные цены. Для своей поездки отдельно записывайте плановые и фактические расходы.
+
+          Мы разработали бесплатный калькулятор SVAYB Trip для таких расчётов:
+          https://svayb-tools.sourcecraft.site/?utm_source=vk&utm_medium=social&utm_campaign=budget_guide&utm_content=first_post
+
+          SVAYB Tools"""
+          # Stable identifier reduces duplicate risk; no automatic retries.
+          guid = hashlib.sha256(b"svayb-vk-budget-guide-001").hexdigest()[:32]
+          token = os.environ.get("VK_ACCESS_TOKEN", "").strip()
+          if not token:
+              sys.exit("VK_ACCESS_TOKEN is missing or unavailable.")
+          if os.environ.get("PUBLISH") != "true":
+              print("PASS: secret is available; publication disabled; no network request sent.")
+              print(message)
+              sys.exit(0)
+          if os.environ.get("GITHUB_RUN_ATTEMPT") != "1":
+              sys.exit("Reruns are disabled. Check the VK wall before starting another run.")
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, req, fp, code, msg, headers, newurl):
+                  return None
+          data = urllib.parse.urlencode({
+              "owner_id": owner, "from_group": 1, "message": message,
+              "guid": guid, "v": "5.199", "access_token": token
+          }).encode("utf-8")
+          req = urllib.request.Request("https://api.vk.com/method/wall.post",
+                                      data=data, method="POST")
+          try:
+              with urllib.request.build_opener(NoRedirect()).open(req, timeout=25) as response:
+                  result = json.loads(response.read(1048576))
+          except urllib.error.HTTPError as error:
+              sys.exit(f"HTTP error {error.code}. Check wall before retrying.")
+          except Exception:
+              sys.exit("Network or response error. Publication outcome unknown. Check wall before retrying.")
+          if not isinstance(result, dict):
+              sys.exit("Unexpected response. Check wall before retrying.")
+          if "error" in result:
+              error = result["error"]
+              code = error.get("error_code") if isinstance(error, dict) else None
+              sys.exit(f"VK API rejected request: error {code if type(code) is int else 'unknown'}.")
+          payload = result.get("response")
+          post_id = payload.get("post_id") if isinstance(payload, dict) else None
+          if type(post_id) is not int or post_id <= 0:
+              sys.exit("No valid post ID. Check wall before retrying.")
+          print(f"PASS: published https://vk.ru/wall{owner}_{post_id}")
+          PY

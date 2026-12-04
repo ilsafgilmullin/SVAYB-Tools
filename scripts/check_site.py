@@ -30,8 +30,15 @@ for rel in ("index.html", "trip/index.html"):
         errors.append(f"{rel}: title or description missing")
     if 'name="viewport"' not in html:
         errors.append(f"{rel}: responsive viewport missing")
+    # Only the exact public purchase link is permitted on the home page.
+    checked_html = html
+    if rel == "index.html":
+        purchase_href = 'href="https://app.lava.top/products/8b0cf19b-5ecb-42d0-800c-8462332267cd"'
+        if html.count(purchase_href) != 1 or not re.search(r'<a\b[^>]*\b' + re.escape(purchase_href) + r'[^>]*>', html):
+            errors.append("index.html: expected one exact Trip Pro purchase anchor")
+        checked_html = html.replace(purchase_href, "", 1)
     # Data URLs in the inline favicon are local and do not create a network dependency.
-    urls = [u for u in re.findall(r"https?://[\w.-]+", html) if u != "http://www.w3.org" and not u.endswith((".sourcecraft.site", ".gitverse.site"))]
+    urls = [u for u in re.findall(r"https?://[\w.-]+", checked_html) if u != "http://www.w3.org" and not u.endswith((".sourcecraft.site", ".gitverse.site"))]
     if urls:
         errors.append(f"{rel}: review embedded absolute URLs before publishing: {', '.join(urls)}")
 

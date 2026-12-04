@@ -4,13 +4,13 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#09111f">
-  <meta name="description" content="SVAYB Tools — простые цифровые инструменты. Планируйте бюджет поездки в SVAYB Trip: бесплатно, без регистрации и облака.">
+  <meta name="description" content="Рассчитайте бюджет путешествия на день и на человека, сравните плановые и фактические расходы. Бесплатный калькулятор SVAYB Trip без регистрации.">
   <meta name="keywords" content="бюджет поездки, планировщик расходов поездки, бюджет путешествия, учет расходов в путешествии">
   <meta property="og:type" content="website">
   <meta property="og:title" content="SVAYB Tools — полезные инструменты">
   <meta property="og:description" content="SVAYB Trip помогает планировать расходы поездки. Бесплатно, приватно, прямо в браузере.">
   <meta property="og:locale" content="ru_RU">
-  <title>SVAYB Tools — полезные инструменты онлайн</title>
+  <title>Калькулятор бюджета поездки бесплатно — SVAYB Tools</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='18' fill='%237db7ff'/%3E%3Cpath d='M18 42 32 16l14 26H18Zm7-7h14' fill='none' stroke='%2309111f' stroke-width='5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
   <style>
 :root{color-scheme:dark;--bg:#0b1120;--surface:#121c2d;--line:#28374d;--text:#f4f7fb;--muted:#a9b8cb;--accent:#a9caff;--mint:#9ae3c7}
@@ -19,6 +19,8 @@
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
 
 .pro-card{margin-top:24px;padding:clamp(20px,4vw,36px);border:1px solid #39556b;border-radius:26px;background:linear-gradient(140deg,#172e3b,#111b2b 75%)}.pro-card h2{font-size:clamp(26px,4vw,36px);line-height:1.15;letter-spacing:-.04em;margin:10px 0}.pro-kicker{color:var(--mint);font-size:13px;font-weight:700;letter-spacing:.05em}.pro-card .price{font-size:30px;font-weight:800;color:var(--mint);margin-top:16px}.pro-card .primary{background:var(--mint);margin-top:12px}.pro-card .fine{font-size:13px;margin-top:12px}.compare{border-collapse:collapse;width:100%;margin-top:20px;font-size:14px;table-layout:fixed}.compare th,.compare td{border-bottom:1px solid var(--line);padding:10px 5px;text-align:center;overflow-wrap:anywhere}.compare th:first-child{text-align:left;width:60%}.compare tbody th{font-weight:500;color:var(--muted)}.compare thead th:last-child{color:var(--mint)}.compare caption{text-align:left;font-weight:700;margin-bottom:8px}.pro-link{display:inline-block;margin-top:10px;color:var(--accent);font-size:14px}
+
+.guide{margin-top:24px;padding:clamp(20px,4vw,36px);border:1px solid var(--line);border-radius:26px;background:var(--surface)}.guide h2{font-size:clamp(22px,3.8vw,30px);letter-spacing:-.03em;line-height:1.2;margin:0 0 14px}.guide h3{font-size:18px;margin:20px 0 10px}.guide ol{color:var(--muted);padding-left:22px}.guide li{margin:5px 0}.guide p a{color:var(--accent)}.guide-table{width:100%;border-collapse:collapse;font-size:14px;margin:12px 0 16px}.guide-table th,.guide-table td{padding:9px 5px;border-bottom:1px solid var(--line);text-align:left}.guide-table td,.guide-table th:last-child{text-align:right;font-variant-numeric:tabular-nums}.guide-table tbody th{font-weight:500;color:var(--muted)}.guide-table tfoot{color:var(--mint)}
 </style>
 
 <link rel="canonical" href="https://svayb-tools.sourcecraft.site/">
@@ -40,6 +42,16 @@
 <div class="feature"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>Сохранение и печать отчёта</div>
 </div></section>
 <section id="pro" class="pro-card" aria-labelledby="pro-title"><span class="pro-kicker">РАСШИРЕННАЯ ВЕРСИЯ</span><h2 id="pro-title">SVAYB Trip Pro</h2><p>Все поездки, расходы, мероприятия и списки дел в одном офлайн-планировщике. Бесплатная версия остаётся доступной.</p><table class="compare"><caption>Сравнение версий</caption><thead><tr><th scope="col">Возможности</th><th scope="col">Free</th><th scope="col">Pro</th></tr></thead><tbody><tr><th scope="row">Бюджет, расходы, печать</th><td>Да</td><td>Да</td></tr><tr><th scope="row">Несколько поездок</th><td>Нет</td><td>Да</td></tr><tr><th scope="row">Статистика по категориям</th><td>Нет</td><td>Да</td></tr><tr><th scope="row">Календарь и чек-листы</th><td>Нет</td><td>Да</td></tr><tr><th scope="row">Экспорт CSV</th><td>Нет</td><td>Да</td></tr></tbody></table><div class="price">149 ₽</div><p>Разовая покупка · Без подписки</p><a class="primary" href="https://app.lava.top/products/8b0cf19b-5ecb-42d0-800c-8462332267cd">Купить Trip Pro на Lava.top</a><p class="fine">ZIP с HTML-приложением и инструкцией. Нужно распаковать архив и открыть HTML в браузере. Данные хранятся локально. Поддержка iPhone и iPad не подтверждена. Маршрут без GPS-навигации. Оплата и выдача файла — на Lava.top.</p></section>
+<section id="budget-guide" class="guide" aria-labelledby="guide-title">
+<h2 id="guide-title">Как рассчитать бюджет путешествия</h2>
+<p>Начните с общей суммы, которую готовы потратить. Отдельно запишите обязательные расходы на дорогу и проживание, затем распределите оставшиеся деньги на питание, развлечения и покупки.</p>
+<h3>Пример расчёта на 5 дней для двоих</h3>
+<table class="guide-table"><thead><tr><th scope="col">Категория</th><th scope="col">План</th></tr></thead><tbody><tr><th scope="row">Транспорт</th><td>12 000 ₽</td></tr><tr><th scope="row">Проживание</th><td>15 000 ₽</td></tr><tr><th scope="row">Питание</th><td>10 000 ₽</td></tr><tr><th scope="row">Развлечения и покупки</th><td>8 000 ₽</td></tr><tr><th scope="row">Резерв</th><td>5 000 ₽</td></tr></tbody><tfoot><tr><th scope="row">Общий бюджет</th><td>50 000 ₽</td></tr></tfoot></table>
+<p>В этом условном примере после вычета транспорта, жилья и резерва остаётся 18 000 ₽, или 3 600 ₽ в день на двоих. Реальные цены зависят от места и дат поездки.</p>
+<h3>Как избежать перерасхода в отпуске</h3><ol><li>Отделяйте плановые расходы от уже оплаченных.</li><li>Вносите фактические расходы каждый день.</li><li>Пересчитывайте доступную сумму на оставшиеся дни.</li><li>Оставляйте резерв на непредвиденные траты.</li></ol>
+<p>В бесплатном SVAYB Trip можно указать сумму, дни и число участников, сравнить план и факт и сохранить копию. Для нескольких путешествий, календаря и чек-листов доступна <a href="#pro">расширенная версия Trip Pro</a>.</p>
+<a class="primary" href="./trip/">Рассчитать бюджет бесплатно</a>
+</section>
 <footer class="foot"><span>© SVAYB Tools</span><div class="footlinks"><a href="./privacy.html">Конфиденциальность</a>
 <details class="consent" id="analytics-settings">
 <summary>Настройки статистики</summary>

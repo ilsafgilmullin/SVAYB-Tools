@@ -23,6 +23,8 @@ jobs:
       - run: node scripts/trip-core.test.js
       - run: node --check scripts/trip-interaction.test.js
       - run: node scripts/trip-interaction.test.js
+      - run: node --check analytics.js
+      - run: node scripts/analytics.test.js
       - run: python3 -m py_compile scripts/check_site.py scripts/monitor_site.py scripts/configure_site_url.py
 
   uptime:

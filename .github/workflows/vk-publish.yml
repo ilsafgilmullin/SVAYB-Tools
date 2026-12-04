@@ -1,15 +1,11 @@
-name: VK - first publication
+name: VK - scheduled pilot
 on:
   push:
     branches: [main]
     paths: ['.github/workflows/vk-publish.yml']
   workflow_dispatch:
-    inputs:
-      publish:
-        description: 'Publish one real post to SVAYB Tools VK (check wall first)'
-        type: boolean
-        default: false
-        required: true
+  schedule:
+    - cron: '17 9 5,8,11 12 *'
 permissions: {}
 concurrency:
   group: svayb-vk-first-post
@@ -20,12 +16,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
-      - name: Validate configuration or publish one approved post
+      - name: Validate queue or publish scheduled post
         env:
           VK_ACCESS_TOKEN: ${{ secrets.VK_ACCESS_TOKEN }}
-          PUBLISH: ${{ github.event_name == 'workflow_dispatch' && inputs.publish }}
         run: |
           python3 - <<'PY'
+          import datetime
           import hashlib
           import json
           import os
@@ -33,56 +29,71 @@ jobs:
           import urllib.parse
           import urllib.request
           import urllib.error
-
-          owner = -243960928
-          message = """Как рассчитать бюджет поездки на 5 дней?
-
-          Пример для двоих: транспорт — 12 000 ₽, жильё — 15 000 ₽, питание — 10 000 ₽, развлечения и покупки — 8 000 ₽, резерв — 5 000 ₽.
-
-          Итого: 50 000 ₽. После вычета транспорта, жилья и резерва остаётся 18 000 ₽, или 3 600 ₽ в день на двоих.
-
-          Это условный пример, а не актуальные цены. Для своей поездки отдельно записывайте плановые и фактические расходы.
-
-          Мы разработали бесплатный калькулятор SVAYB Trip для таких расчётов:
-          https://svayb-tools.sourcecraft.site/?utm_source=vk&utm_medium=social&utm_campaign=budget_guide&utm_content=first_post
-
-          SVAYB Tools"""
-          # Stable identifier reduces duplicate risk; no automatic retries.
-          guid = hashlib.sha256(b"svayb-vk-budget-guide-001").hexdigest()[:32]
+          
+          OWNER = -243960928
+          POSTS = {
+            "2026-12-05": {
+              "id": "budget_reserve",
+              "body": "Как не выйти за рамки бюджета в отпуске?\n\n1. Отложите резерв на непредвиденные расходы.\n2. Отделяйте уже оплаченные покупки от запланированных.\n3. Каждый вечер пересчитывайте остаток на оставшиеся дни.\n\nНапример, при остатке 12 000 ₽ на три дня лимит составляет 4 000 ₽ в день. Если часть суммы ещё нужна для обязательных платежей, сначала вычтите её.\n\nДля расчётов можно воспользоваться нашим бесплатным планировщиком SVAYB Trip."
+            },
+            "2026-12-08": {
+              "id": "trip_checklist",
+              "body": "Что проверить перед путешествием?\n\n• Документы, билеты и бронирования.\n• Погоду и подходящую одежду.\n• Зарядные устройства и необходимые лекарства.\n• Расходы на дорогу, жильё и питание.\n• Резерв на непредвиденные ситуации.\n\nУдобнее составить список заранее, а не в день отъезда. В SVAYB Trip можно бесплатно рассчитать бюджет, а в расширенной версии Trip Pro есть отдельные чек-листы и календарь."
+            },
+            "2026-12-11": {
+              "id": "multiple_trips",
+              "body": "Как планировать несколько поездок одновременно?\n\nЗаведите отдельный бюджет для каждой поездки. Не смешивайте авансы за жильё и билеты с расходами уже начавшегося путешествия. Храните резервные копии, особенно перед сменой устройства.\n\nВ SVAYB Trip Pro мы предусмотрели отдельные путешествия, календарь, категории расходов и экспорт данных. Это локальное HTML-приложение в ZIP-архиве, без подписки. Поддержка iPhone и iPad пока не подтверждена.\n\nНа нашем сайте можно сравнить бесплатную и расширенную версии."
+            }
+          }
+          EXPECTED = {"2026-12-05", "2026-12-08", "2026-12-11"}
+          
+          def message_for(post):
+              query = urllib.parse.urlencode({"utm_source": "vk", "utm_medium": "social", "utm_campaign": "december_pilot", "utm_content": post["id"]})
+              return post["body"] + "\n\nhttps://svayb-tools.sourcecraft.site/?" + query + "\n\nSVAYB Tools"
+          
+          if set(POSTS) != EXPECTED or len({p["id"] for p in POSTS.values()}) != len(POSTS):
+              sys.exit("Invalid or duplicate campaign queue.")
+          for date, post in POSTS.items():
+              if datetime.date.fromisoformat(date).isoformat() != date or not post["body"].strip() or len(message_for(post)) > 3000:
+                  sys.exit("Invalid campaign content.")
           token = os.environ.get("VK_ACCESS_TOKEN", "").strip()
           if not token:
               sys.exit("VK_ACCESS_TOKEN is missing or unavailable.")
-          if os.environ.get("PUBLISH") != "true":
-              print("PASS: secret is available; publication disabled; no network request sent.")
-              print(message)
+          if os.environ.get("GITHUB_EVENT_NAME") != "schedule":
+              print("PASS: queue and secret validated; no network request or publication.")
+              for date, post in sorted(POSTS.items()):
+                  print(date, post["id"])
+              sys.exit(0)
+          today = datetime.datetime.now(datetime.timezone.utc).date().isoformat()
+          if today not in POSTS:
+              print("No post scheduled today; campaign date guard active.")
               sys.exit(0)
           if os.environ.get("GITHUB_RUN_ATTEMPT") != "1":
-              sys.exit("Reruns are disabled. Check the VK wall before starting another run.")
+              sys.exit("Reruns disabled; check wall before any manual recovery.")
+          post = POSTS[today]
+          message = message_for(post)
+          guid = hashlib.sha256(("svayb-vk-december-pilot-" + post["id"]).encode()).hexdigest()[:32]
           class NoRedirect(urllib.request.HTTPRedirectHandler):
               def redirect_request(self, req, fp, code, msg, headers, newurl):
                   return None
-          data = urllib.parse.urlencode({
-              "owner_id": owner, "from_group": 1, "message": message,
-              "guid": guid, "v": "5.199", "access_token": token
-          }).encode("utf-8")
-          req = urllib.request.Request("https://api.vk.com/method/wall.post",
-                                      data=data, method="POST")
+          data = urllib.parse.urlencode({"owner_id": OWNER, "from_group": 1, "message": message, "guid": guid, "v": "5.199", "access_token": token}).encode("utf-8")
+          req = urllib.request.Request("https://api.vk.com/method/wall.post", data=data, method="POST")
           try:
               with urllib.request.build_opener(NoRedirect()).open(req, timeout=25) as response:
                   result = json.loads(response.read(1048576))
           except urllib.error.HTTPError as error:
-              sys.exit(f"HTTP error {error.code}. Check wall before retrying.")
+              sys.exit(f"HTTP error {error.code}; check wall before retrying.")
           except Exception:
-              sys.exit("Network or response error. Publication outcome unknown. Check wall before retrying.")
+              sys.exit("Network or response error; outcome unknown; check wall.")
           if not isinstance(result, dict):
-              sys.exit("Unexpected response. Check wall before retrying.")
+              sys.exit("Unexpected response; check wall.")
           if "error" in result:
               error = result["error"]
-              code = error.get("error_code") if isinstance(error, dict) else None
-              sys.exit(f"VK API rejected request: error {code if type(code) is int else 'unknown'}.")
+              number = error.get("error_code") if isinstance(error, dict) else None
+              sys.exit(f"VK API rejected request: error {number if type(number) is int else 'unknown'}.")
           payload = result.get("response")
           post_id = payload.get("post_id") if isinstance(payload, dict) else None
           if type(post_id) is not int or post_id <= 0:
-              sys.exit("No valid post ID. Check wall before retrying.")
-          print(f"PASS: published https://vk.ru/wall{owner}_{post_id}")
+              sys.exit("No valid post ID; check wall.")
+          print(f"PASS: published https://vk.ru/wall{OWNER}_{post_id}")
           PY

@@ -64,16 +64,18 @@
     const value=read();show(value);
     if(value!=='yes'){stop();settings.open=value===null;}else{settings.open=false;start();}
   });
-  document.querySelectorAll('a[href="./trip/"]').forEach(function(link){
+  const PRODUCT_URL = 'https://app.lava.top/products/8b0cf19b-5ecb-42d0-800c-8462332267cd';
+  document.querySelectorAll('a[href="./trip/"], a[href="'+PRODUCT_URL+'"]').forEach(function(link){
+    const goal = link.href === PRODUCT_URL ? 'open_pro' : 'open_trip';
     link.addEventListener('click',function(event){
       if(!loaded||read()!=='yes'||typeof window.ym!=='function')return;
       if(event.defaultPrevented||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey||event.button!==0){
-        window.ym(ID,'reachGoal','open_trip');return;
+        try{window.ym(ID,'reachGoal',goal);}catch(_){}return;
       }
       event.preventDefault();
       let done=false;
       const go=function(){if(!done){done=true;location.assign(link.href);}};
-      try{window.ym(ID,'reachGoal','open_trip',undefined,go);}catch(_){go();}
+      try{window.ym(ID,'reachGoal',goal,undefined,go);}catch(_){go();}
       setTimeout(go,350);
     });
   });

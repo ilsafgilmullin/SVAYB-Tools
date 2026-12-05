@@ -14,10 +14,11 @@ jobs:
   report:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 7
     steps:
       - name: Send aggregate metrics only to configured private chat
         env:
+          LAVA_API_KEY: ${{ secrets.LAVA_API_KEY }}
           YANDEX_METRIKA_TOKEN: ${{ secrets.YANDEX_METRIKA_TOKEN }}
           TELEGRAM_ANALYTICS_TOKEN: ${{ secrets.TELEGRAM_ANALYTICS_TOKEN }}
           TELEGRAM_ANALYTICS_CHAT_ID: ${{ secrets.TELEGRAM_ANALYTICS_CHAT_ID }}
@@ -131,7 +132,42 @@ jobs:
               return "\n".join(lines) or "Нет зарегистрированных визитов",bool(data.get("sampled"))
           sources,ss=source_report("ym:s:lastTrafficSource",{"organic":"Поиск","direct":"Прямые","referral":"Ссылки на сайтах","social":"Соцсети","messenger":"Мессенджеры","ad":"Реклама","internal":"Внутренние","email":"Почта","recommend":"Рекомендации"})
           utm,su=source_report("ym:s:lastUTMSource",{"vk":"VK","telegram":"Telegram / Дзен (общая метка)","dzen":"Дзен"})
-          lines=["📊 SVAYB Analytics",block("Вчера · "+yesterday.strftime("%d.%m.%Y"),daily),block("7 дней · "+week.strftime("%d.%m")+"–"+yesterday.strftime("%d.%m.%Y"),weekly),"Источники за 7 дней (визиты, последний источник):\n"+sources,"UTM-метки за 7 дней (визиты):\n"+utm,"Продажи и выручка: Lava.top ещё не подключён.","Переход к Pro — не покупка. Метрика учитывает только посетителей, разрешивших статистику. Данные могут уточняться."]
+          def lava_finance():
+              key=os.environ.get("LAVA_API_KEY","").strip()
+              if not key:
+                  return "Продажи Trip Pro: API-ключ не настроен."
+              tz=ZoneInfo("Europe/Moscow")
+              last=dt.datetime.now(tz).date()-dt.timedelta(days=1)
+              first=last-dt.timedelta(days=6)
+              def count(start,currency=None):
+                  params={"page":0,"size":1,"status":"completed","fromDate":dt.datetime.combine(start,dt.time.min,tz).isoformat(),"toDate":dt.datetime.combine(last,dt.time(23,59,59),tz).isoformat()}
+                  if currency is not None:
+                      params["currency"]=currency
+                  url="https://gate.lava.top/api/v1/sales/8b0cf19b-5ecb-42d0-800c-8462332267cd?"+urllib.parse.urlencode(params)
+                  req=urllib.request.Request(url,headers={"X-Api-Key":key,"Accept":"application/json"})
+                  with opener.open(req,timeout=15) as response:
+                      data=json.loads(response.read(2000000))
+                  if not isinstance(data,dict) or not isinstance(data.get("items"),list) or len(data["items"])>1 or type(data.get("total")) is not int or data["total"]<0:
+                      raise ValueError("Invalid sales page")
+                  total=data["total"]
+                  del data
+                  return total
+              try:
+                  day_count=count(last)
+                  week_count=count(first)
+                  currencies={c:count(first,c) for c in ("RUB","USD","EUR")}
+                  if day_count>week_count or sum(currencies.values())>week_count:
+                      raise ValueError("Inconsistent counts")
+              except Exception:
+                  print("WARN: Lava report unavailable; no data or error body logged.")
+                  return "Продажи Trip Pro: статистика Lava.top временно недоступна. Проверьте личный кабинет."
+              print("PASS: Lava completed-sale counts retrieved; no customer or financial data logged.")
+              parts=["💳 Trip Pro · Lava.top",f"Завершённые продажи вчера ({last:%d.%m.%Y}): {fmt(day_count)}",f"За 7 дней ({first:%d.%m}–{last:%d.%m.%Y}): {fmt(week_count)}", "По валютам за 7 дней: "+", ".join(f"{c}: {fmt(n)}" for c,n in currencies.items())]
+              if sum(currencies.values())<week_count:
+                  parts.append("Остальные / не распределено: "+fmt(week_count-sum(currencies.values())))
+              parts.append("Выручка, комиссии и возвраты: пока не рассчитываются. Количество отражает статус completed, а не чистые поступления. Период — МСК.")
+              return "\n".join(parts)
+          lines=["📊 SVAYB Analytics",block("Вчера · "+yesterday.strftime("%d.%m.%Y"),daily),block("7 дней · "+week.strftime("%d.%m")+"–"+yesterday.strftime("%d.%m.%Y"),weekly),"Источники за 7 дней (визиты, последний источник):\n"+sources,"UTM-метки за 7 дней (визиты):\n"+utm,lava_finance(),"Переход к Pro — не покупка. Метрика учитывает только посетителей, разрешивших статистику. Данные могут уточняться."]
           if any((sd,sw,ss,su)):
               lines.append("Часть отчётов построена с выборкой.")
           if weekly[1]==0:

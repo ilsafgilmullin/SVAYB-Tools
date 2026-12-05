@@ -131,7 +131,40 @@ jobs:
                   lines.append("Показаны первые 100 строк.")
               return "\n".join(lines) or "Нет зарегистрированных визитов",bool(data.get("sampled"))
           sources,ss=source_report("ym:s:lastTrafficSource",{"organic":"Поиск","direct":"Прямые","referral":"Ссылки на сайтах","social":"Соцсети","messenger":"Мессенджеры","ad":"Реклама","internal":"Внутренние","email":"Почта","recommend":"Рекомендации"})
-          utm,su=source_report("ym:s:lastUTMSource",{"vk":"VK","telegram":"Telegram / Дзен (общая метка)","dzen":"Дзен"})
+          utm,su=source_report("ym:s:lastUTMSource",{"vk":"VK","telegram":"Telegram / Дзен (общая метка)","dzen":"Дзен","productradar":"Product Radar","travelhacks":"Travelhacks","ziminy":"Секреты путешествий Зиминых","idubeguedu":"Иду Бегу Еду","mycheaptravels":"Путешествия Почти Бесплатно"})
+          def outreach_report():
+              labels={"productradar":"Product Radar","travelhacks":"Travelhacks","ziminy":"Зимины","idubeguedu":"Иду Бегу Еду","mycheaptravels":"Путешествия Почти Бесплатно"}
+              try:
+                  goal_metrics="ym:s:visits,"+",".join(f"ym:s:goal{ids[n]}visits" for n in ("open_trip","open_pro"))
+                  data=report(week,yesterday,goal_metrics,dimensions="ym:s:lastUTMSource",limit=100,sort="-ym:s:visits")
+                  rows=data.get("data")
+                  if not isinstance(rows,list) or type(data.get("total_rows")) is not int:
+                      raise ValueError("Invalid outreach report")
+                  counts={}
+                  for row in rows:
+                      dims=row.get("dimensions",[])
+                      vals=row.get("metrics",[])
+                      if not isinstance(dims,list) or len(dims)!=1 or not isinstance(dims[0],dict) or not isinstance(vals,list) or len(vals)!=3:
+                          raise ValueError("Invalid outreach row")
+                      source=str(dims[0].get("id") or dims[0].get("name") or "").lower()
+                      if source in labels:
+                          values=[integer(v) for v in vals]
+                          prev=counts.get(source,[0,0,0])
+                          counts[source]=[a+b for a,b in zip(prev,values)]
+                  partial=data["total_rows"]>100 or bool(data.get("sampled"))
+                  result=["Внешние площадки · 7 дней", "Визиты / визиты с переходом Free / Pro"]
+                  for key,label in labels.items():
+                      if key not in counts and partial:
+                          result.append(label+": нет в доступных строках")
+                      else:
+                          result.append(label+": "+" / ".join(fmt(v) for v in counts.get(key,[0,0,0])))
+                  if partial:
+                      result.append("Данные частичные: выборка или первые 100 строк.")
+                  print("PASS: outreach report retrieved; no metrics logged.")
+                  return "\n".join(result)
+              except (Exception,SystemExit):
+                  print("WARN: outreach conversion report unavailable; core report preserved.")
+                  return "Внешние площадки: детализация конверсий временно недоступна."
           def lava_finance():
               key=os.environ.get("LAVA_API_KEY","").strip()
               if not key:
@@ -167,7 +200,7 @@ jobs:
                   parts.append("Остальные / не распределено: "+fmt(week_count-sum(currencies.values())))
               parts.append("Выручка, комиссии и возвраты: пока не рассчитываются. Количество отражает статус completed, а не чистые поступления. Период — МСК.")
               return "\n".join(parts)
-          lines=["📊 SVAYB Analytics",block("Вчера · "+yesterday.strftime("%d.%m.%Y"),daily),block("7 дней · "+week.strftime("%d.%m")+"–"+yesterday.strftime("%d.%m.%Y"),weekly),"Источники за 7 дней (визиты, последний источник):\n"+sources,"UTM-метки за 7 дней (визиты):\n"+utm,lava_finance(),"Переход к Pro — не покупка. Метрика учитывает только посетителей, разрешивших статистику. Данные могут уточняться."]
+          lines=["📊 SVAYB Analytics",block("Вчера · "+yesterday.strftime("%d.%m.%Y"),daily),block("7 дней · "+week.strftime("%d.%m")+"–"+yesterday.strftime("%d.%m.%Y"),weekly),"Источники за 7 дней (визиты, последний источник):\n"+sources,"UTM-метки за 7 дней (визиты):\n"+utm,outreach_report(),lava_finance(),"Переход к Pro — не покупка. Метрика учитывает только посетителей, разрешивших статистику. Данные могут уточняться."]
           if any((sd,sw,ss,su)):
               lines.append("Часть отчётов построена с выборкой.")
           if weekly[1]==0:

@@ -1,0 +1,150 @@
+name: SVAYB Analytics - private daily report
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/analytics-report.yml']
+  workflow_dispatch:
+  schedule:
+    - cron: '0 6 * * *'
+permissions: {}
+concurrency:
+  group: svayb-private-analytics
+  cancel-in-progress: false
+jobs:
+  report:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Send aggregate metrics only to configured private chat
+        env:
+          YANDEX_METRIKA_TOKEN: ${{ secrets.YANDEX_METRIKA_TOKEN }}
+          TELEGRAM_ANALYTICS_TOKEN: ${{ secrets.TELEGRAM_ANALYTICS_TOKEN }}
+          TELEGRAM_ANALYTICS_CHAT_ID: ${{ secrets.TELEGRAM_ANALYTICS_CHAT_ID }}
+        run: |
+          python3 - <<'PY'
+          import datetime as dt
+          import json, math, os, re, sys, urllib.parse, urllib.request, urllib.error
+          from zoneinfo import ZoneInfo
+          def fail(message):
+              sys.exit(message)
+          mt = os.environ.get("YANDEX_METRIKA_TOKEN", "").strip()
+          tg = os.environ.get("TELEGRAM_ANALYTICS_TOKEN", "").strip()
+          cid = os.environ.get("TELEGRAM_ANALYTICS_CHAT_ID", "").strip()
+          if not mt or not re.fullmatch(r"[0-9]+:[A-Za-z0-9_-]+", tg) or not re.fullmatch(r"[1-9][0-9]{0,15}", cid):
+              fail("Missing or malformed analytics secrets.")
+          if os.environ.get("GITHUB_RUN_ATTEMPT") != "1":
+              fail("Reruns disabled to reduce duplicate delivery; check private chat first.")
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, req, fp, code, msg, headers, newurl):
+                  return None
+          opener = urllib.request.build_opener(NoRedirect())
+          def request(label, url, headers, payload=None):
+              try:
+                  req = urllib.request.Request(url, headers=headers, data=payload)
+                  with opener.open(req, timeout=25) as response:
+                      data = json.loads(response.read(4000000))
+              except urllib.error.HTTPError as error:
+                  fail(f"{label}: HTTP {error.code}; no response body logged.")
+              except Exception:
+                  fail(f"{label}: transport or response failure; check private chat before retrying.")
+              if not isinstance(data, dict):
+                  fail(f"{label}: unexpected response.")
+              return data
+          def telegram(method, params):
+              data = request("Telegram " + method, "https://api.telegram.org/bot" + tg + "/" + method, {"Content-Type":"application/json"}, json.dumps(params).encode())
+              if data.get("ok") is not True or not isinstance(data.get("result"), dict):
+                  fail("Telegram API rejected request.")
+              return data["result"]
+          def metrika(path, params=None):
+              url = "https://api-metrika.yandex.net" + path
+              if params:
+                  url += "?" + urllib.parse.urlencode(params)
+              data = request("Metrika", url, {"Authorization":"OAuth " + mt, "Accept":"application/json"})
+              if data.get("errors"):
+                  fail("Metrika API rejected request.")
+              return data
+          bot = telegram("getMe", {})
+          if bot.get("is_bot") is not True or bot.get("first_name") != "SVAYB Analytics":
+              fail("Unexpected analytics bot identity.")
+          chat = telegram("getChat", {"chat_id":int(cid)})
+          if chat.get("type") != "private" or chat.get("id") != int(cid):
+              fail("Recipient must match configured private chat.")
+          print("PASS: analytics bot and private recipient verified.")
+          counter = metrika("/management/v1/counter/114868810").get("counter")
+          if not isinstance(counter, dict) or counter.get("id") != 114868810:
+              fail("Unexpected counter.")
+          timezone = counter.get("time_zone_name") or "Europe/Moscow"
+          try:
+              today = dt.datetime.now(ZoneInfo(timezone)).date()
+          except Exception:
+              fail("Counter timezone not recognized.")
+          yesterday = today - dt.timedelta(days=1)
+          week = today - dt.timedelta(days=7)
+          goals = metrika("/management/v1/counter/114868810/goals").get("goals")
+          if not isinstance(goals,list):
+              fail("Invalid goal configuration.")
+          ids = {}
+          for name, mode in (("open_trip","contain"),("open_pro","exact")):
+              matches = [g for g in goals if isinstance(g,dict) and g.get("type")=="action" and g.get("status","Active")=="Active" and isinstance(g.get("conditions"),list) and len(g["conditions"])==1 and isinstance(g["conditions"][0],dict) and g["conditions"][0].get("url")==name and g["conditions"][0].get("type") in (mode,"exact") and type(g.get("id")) is int and g["id"]>0]
+              if len(matches)!=1:
+                  fail("Expected unique active conversion goal: "+name)
+              ids[name]=matches[0]["id"]
+          metrics="ym:s:users,ym:s:visits,ym:s:pageviews,"+",".join(f"ym:s:goal{ids[n]}visits" for n in ("open_trip","open_pro"))
+          def report(start,end,metrics,**kwargs):
+              return metrika("/stat/v1/data",{"ids":"114868810","metrics":metrics,"date1":start.isoformat(),"date2":end.isoformat(),"accuracy":"full","lang":"ru",**kwargs})
+          def integer(v):
+              if type(v) not in (int,float) or not math.isfinite(v) or v<0:
+                  fail("Invalid metric value.")
+              return round(v)
+          def totals(start,end):
+              data=report(start,end,metrics,limit=1)
+              values=data.get("totals")
+              if not isinstance(values,list) or len(values)!=5:
+                  fail("Invalid aggregate report.")
+              return [integer(v) for v in values],bool(data.get("sampled"))
+          daily,sd=totals(yesterday,yesterday)
+          weekly,sw=totals(week,yesterday)
+          def fmt(x):
+              return f"{x:,}".replace(","," ")
+          def block(title,values):
+              u,v,p,f,b=values
+              rate=lambda n: f"{100*n/v:.1f}%".replace(".",",") if v else "—"
+              return f"{title}\nПосетители: {fmt(u)}\nВизиты: {fmt(v)}\nПросмотры: {fmt(p)}\nВизиты с переходом к Free: {fmt(f)} ({rate(f)})\nВизиты с переходом к Pro: {fmt(b)} ({rate(b)})"
+          def source_report(dimension,labels):
+              data=report(week,yesterday,"ym:s:visits",dimensions=dimension,limit=100,sort="-ym:s:visits")
+              rows=data.get("data")
+              if not isinstance(rows,list):
+                  fail("Invalid traffic source report.")
+              result={}
+              for row in rows:
+                  dims=row.get("dimensions",[])
+                  vals=row.get("metrics",[])
+                  if not isinstance(dims,list) or len(dims)!=1 or not isinstance(dims[0],dict) or not isinstance(vals,list) or len(vals)!=1:
+                      fail("Invalid source row.")
+                  value=dims[0].get("id") or dims[0].get("name") or ""
+                  key=labels.get(str(value).lower(),"Прочие / не указано")
+                  result[key]=result.get(key,0)+integer(vals[0])
+              lines=[f"{k}: {fmt(v)}" for k,v in sorted(result.items(),key=lambda x:-x[1]) if v]
+              if data.get("total_rows",0)>100:
+                  lines.append("Показаны первые 100 строк.")
+              return "\n".join(lines) or "Нет зарегистрированных визитов",bool(data.get("sampled"))
+          sources,ss=source_report("ym:s:lastTrafficSource",{"organic":"Поиск","direct":"Прямые","referral":"Ссылки на сайтах","social":"Соцсети","messenger":"Мессенджеры","ad":"Реклама","internal":"Внутренние","email":"Почта","recommend":"Рекомендации"})
+          utm,su=source_report("ym:s:lastUTMSource",{"vk":"VK","telegram":"Telegram / Дзен (общая метка)","dzen":"Дзен"})
+          lines=["📊 SVAYB Analytics",block("Вчера · "+yesterday.strftime("%d.%m.%Y"),daily),block("7 дней · "+week.strftime("%d.%m")+"–"+yesterday.strftime("%d.%m.%Y"),weekly),"Источники за 7 дней (визиты, последний источник):\n"+sources,"UTM-метки за 7 дней (визиты):\n"+utm,"Продажи и выручка: Lava.top ещё не подключён.","Переход к Pro — не покупка. Метрика учитывает только посетителей, разрешивших статистику. Данные могут уточняться."]
+          if any((sd,sw,ss,su)):
+              lines.append("Часть отчётов построена с выборкой.")
+          if weekly[1]==0:
+              lines.append("Следующий шаг: проверить сбор статистики и продолжать органическое продвижение.")
+          elif weekly[4]==0:
+              lines.append("Следующий шаг: проверить заметность предложения Pro и качество переходов.")
+          else:
+              lines.append("Следующий шаг: сопоставить переходы к Pro с фактическими заказами Lava.top.")
+          message="\n\n".join(lines)
+          if len(message)>3900:
+              fail("Report exceeds safe message length.")
+          sent=telegram("sendMessage",{"chat_id":int(cid),"text":message,"protect_content":True,"link_preview_options":{"is_disabled":True}})
+          if sent.get("chat",{}).get("id")!=int(cid) or type(sent.get("message_id")) is not int:
+              fail("Unexpected delivery response.")
+          print("PASS: private aggregate report accepted by Telegram. No metrics or identifiers logged.")
+          PY

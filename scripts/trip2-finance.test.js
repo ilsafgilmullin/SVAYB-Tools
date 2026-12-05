@@ -1,0 +1,14 @@
+'use strict';
+const assert = require('node:assert/strict');
+const f = require('../trip2/finance.js');
+const base = {budget:5000000,reserve:500000,daysLeft:4,people:2,obligations:[{id:'hotel',amount:1500000}],expenses:[{amount:650000,obligationId:'hotel'},{amount:1200000}]};
+const a = f.calculate(base);
+assert.equal(a.spent,1850000); assert.equal(a.outstanding,850000); assert.equal(a.free,1800000); assert.equal(a.daily,450000); assert.equal(a.forecast,2700000);
+assert.equal(f.calculate({...base,daysLeft:0}).daily,0);
+assert.equal(f.calculate({...base,budget:0}).overspent,true);
+assert.equal(f.calculate({...base,expenses:[{amount:1600000,obligationId:'hotel'}]}).outstanding,0);
+assert.equal(f.parseMoney('12,3'),1230); assert.equal(f.parseMoney('0.01'),1);
+for (const n of ['-1','1.001','NaN','1e9','', '1000000001']) assert.throws(()=>f.parseMoney(n));
+assert.throws(()=>f.calculate({...base,expenses:[{amount:100,obligationId:'missing'}]}));
+assert.throws(()=>f.calculate({...base,obligations:[{id:'x',amount:1},{id:'x',amount:1}]}));
+console.log('PASS finance: reference scenario, partial payment, zero days, overspend, parsing and validation');

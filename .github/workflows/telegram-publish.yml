@@ -1,15 +1,11 @@
-name: Telegram - publication pilot
+name: Telegram - scheduled pilot
 on:
   push:
     branches: [main]
     paths: ['.github/workflows/telegram-publish.yml']
   workflow_dispatch:
-    inputs:
-      publish:
-        description: 'Publish one real introductory post (run once only)'
-        type: boolean
-        default: false
-        required: true
+  schedule:
+    - cron: '47 9 8,11 12 *'
 permissions: {}
 concurrency:
   group: svayb-telegram-pilot
@@ -20,13 +16,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
-      - name: Check bot permissions and optionally publish
+      - name: Validate queue and permissions or publish scheduled post
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          PUBLISH: ${{ github.event_name == 'workflow_dispatch' && inputs.publish }}
         run: |
           python3 - <<'PY'
+          import datetime
           import json
+          import urllib.parse
           import os
           import re
           import sys
@@ -34,6 +31,32 @@ jobs:
           import urllib.error
 
           CHANNEL = "@svaybtools"
+          POSTS = {
+            "2026-12-08": {
+              "id": "trip_checklist",
+              "body": "Чек-лист перед отпуском: что проверить заранее?\n\n• Документы, билеты, адрес жилья и условия заселения.\n• Расходы на дорогу, проживание, питание и развлечения.\n• Прогноз погоды, одежду, зарядные устройства.\n• Резерв денег на непредвиденные ситуации.\n• Резервные копии важных документов и плана поездки.\n\nПример: если на пять дней выделено 20 000 ₽ после оплаты жилья и транспорта, а резерв составляет 5 000 ₽, на повседневные расходы остаётся 3 000 ₽ в день.\n\nРассчитать свой бюджет можно в бесплатном SVAYB Trip без регистрации. В расширенной версии Trip Pro также есть календарь и чек-листы."
+            },
+            "2026-12-11": {
+              "id": "multiple_trips",
+              "body": "Как не запутаться в расходах, если впереди несколько путешествий?\n\nРазделите бюджеты по поездкам. Записывайте предоплаты за билеты и жильё отдельно для каждой поездки. Сравнивайте плановые и фактические расходы, а перед сменой устройства сохраняйте резервную копию.\n\nДля одной поездки достаточно бесплатного SVAYB Trip. Если планируете несколько путешествий, в Trip Pro есть отдельные бюджеты, календарь, чек-листы, статистика по категориям и экспорт CSV.\n\nTrip Pro стоит 149 ₽ без подписки. Формат — ZIP-архив с локальным HTML-приложением и инструкцией. Поддержка iPhone и iPad пока не подтверждена.\n\nСравнить версии можно на нашем сайте."
+            }
+          }
+          def message_for(post):
+              query = urllib.parse.urlencode({"utm_source": "telegram", "utm_medium": "social", "utm_campaign": "december_pilot", "utm_content": post["id"]})
+              return post["body"] + "\n\nhttps://svayb-tools.sourcecraft.site/?" + query + "\n\nSVAYB Tools"
+
+          if set(POSTS) != {"2026-12-08", "2026-12-11"} or len({p["id"] for p in POSTS.values()}) != len(POSTS):
+              sys.exit("Invalid or duplicate campaign queue.")
+          for date, post in POSTS.items():
+              if datetime.date.fromisoformat(date).isoformat() != date or not post["body"].strip() or len(message_for(post)) > 4000:
+                  sys.exit("Invalid campaign content.")
+          scheduled = os.environ.get("GITHUB_EVENT_NAME") == "schedule"
+          today = datetime.datetime.now(datetime.timezone.utc).date().isoformat()
+          if scheduled and today not in POSTS:
+              print("Outside dated pilot campaign; no publication.")
+              sys.exit(0)
+          if scheduled and os.environ.get("GITHUB_RUN_ATTEMPT") != "1":
+              sys.exit("Reruns cannot publish. Check channel before recovery.")
           TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
           if not re.fullmatch(r"[0-9]+:[A-Za-z0-9_-]+", TOKEN):
               sys.exit("Missing or malformed TELEGRAM_BOT_TOKEN. Check repository Actions secrets.")
@@ -73,24 +96,12 @@ jobs:
           if member.get("status") != "administrator" or member.get("can_post_messages") is not True:
               sys.exit("Bot must be an administrator with permission to post messages.")
           print("PASS: bot authenticated, expected channel verified, posting permission confirmed.")
-          if os.environ.get("PUBLISH") != "true":
-              print("Validation only; no post sent.")
+          if not scheduled:
+              print("PASS: queue and bot permissions validated; no post sent.")
+              for date, post in sorted(POSTS.items()):
+                  print(date, post["id"])
               sys.exit(0)
-          if os.environ.get("GITHUB_RUN_ATTEMPT") != "1":
-              sys.exit("Reruns cannot publish. Check channel before any new manual run.")
-          message = """Как спланировать бюджет путешествия?
-
-          Сначала определите общую сумму, затем отдельно запишите расходы на транспорт, жильё и питание. Оставьте резерв на непредвиденные ситуации.
-
-          Например, при бюджете 50 000 ₽ и резерве 5 000 ₽ на запланированные траты остаётся 45 000 ₽. Во время поездки сравнивайте плановые расходы с фактическими, чтобы понимать, сколько денег ещё доступно.
-
-          SVAYB Trip — наш бесплатный планировщик бюджета путешествий. Регистрация не требуется, записи хранятся на вашем устройстве.
-
-          https://svayb-tools.sourcecraft.site/?utm_source=telegram&utm_medium=social&utm_campaign=launch&utm_content=budget_intro
-
-          SVAYB Tools"""
-          if len(message) > 4000:
-              sys.exit("Invalid message length.")
+          message = message_for(POSTS[today])
           sent = api("sendMessage", {"chat_id": chat["id"], "text": message, "link_preview_options": {"is_disabled": True}})
           msgid = sent.get("message_id")
           if type(msgid) is not int or msgid <= 0 or sent.get("chat", {}).get("id") != chat["id"]:

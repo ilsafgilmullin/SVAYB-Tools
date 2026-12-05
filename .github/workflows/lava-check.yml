@@ -1,0 +1,50 @@
+name: Lava - financial access check
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/lava-check.yml']
+  workflow_dispatch:
+permissions: {}
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Check read-only product sales endpoint without logging data
+        env:
+          LAVA_API_KEY: ${{ secrets.LAVA_API_KEY }}
+        run: |
+          python3 - <<'PY'
+          import datetime as dt
+          import json, os, sys, urllib.parse, urllib.request, urllib.error
+          from zoneinfo import ZoneInfo
+          key = os.environ.get("LAVA_API_KEY", "").strip()
+          if not key:
+              sys.exit("Missing LAVA_API_KEY.")
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, req, fp, code, msg, headers, newurl):
+                  return None
+          opener=urllib.request.build_opener(NoRedirect())
+          base="https://gate.lava.top/api/v1/sales/8b0cf19b-5ecb-42d0-800c-8462332267cd"
+          now=dt.datetime.now(ZoneInfo("Europe/Moscow"))
+          start=dt.datetime.combine(now.date()-dt.timedelta(days=7),dt.time.min,now.tzinfo)
+          end=dt.datetime.combine(now.date()-dt.timedelta(days=1),dt.time(23,59,59),now.tzinfo)
+          def check(params):
+              try:
+                  req=urllib.request.Request(base+"?"+urllib.parse.urlencode(params),headers={"X-Api-Key":key,"Accept":"application/json"})
+                  with opener.open(req,timeout=25) as response:
+                      data=json.loads(response.read(2000000))
+              except urllib.error.HTTPError as error:
+                  sys.exit(f"Lava report: HTTP {error.code}; response suppressed.")
+              except Exception:
+                  sys.exit("Lava report: network or response error; response suppressed.")
+              if not isinstance(data,dict) or not isinstance(data.get("items"),list) or type(data.get("total")) is not int or data["total"]<0 or len(data["items"])>1:
+                  sys.exit("Unexpected sales page schema; no data logged.")
+              del data
+          check({"page":0,"size":1,"status":"completed"})
+          print("PASS: product sales endpoint accessible.")
+          for currency in ("RUB","USD","EUR"):
+              check({"page":0,"size":1,"status":"completed","currency":currency,"fromDate":start.isoformat(),"toDate":end.isoformat()})
+          print("PASS: dated completed-sale queries for three currencies accepted; no counts or customer records logged.")
+          PY

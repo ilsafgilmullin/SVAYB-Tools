@@ -50,19 +50,32 @@ jobs:
           if not isinstance(goals, list):
               sys.exit("Unexpected goals response.")
           found = {}
-          for goal in goals:
-              if not isinstance(goal, dict):
-                  continue
-              conditions = goal.get("conditions", [])
-              if not isinstance(conditions, list):
-                  continue
-              for condition in conditions:
-                  if isinstance(condition, dict) and condition.get("type") == "exact" and condition.get("url") in ("open_trip", "open_pro") and type(goal.get("id")) is int and goal["id"] > 0 and goal.get("type") == "action" and not goal.get("is_retargeting"):
-                      found.setdefault(condition["url"], set()).add(goal["id"])
+          incomplete = False
           for name in ("open_trip", "open_pro"):
-              if len(found.get(name, set())) != 1:
-                  sys.exit(f"Goal {name}: exact unique JavaScript goal not confirmed.")
-              print(f"PASS: {name} configured.")
+              candidates = []
+              for goal in goals:
+                  if not isinstance(goal, dict):
+                      continue
+                  conditions = goal.get("conditions", [])
+                  if not isinstance(conditions, list):
+                      continue
+                  matches = [c for c in conditions if isinstance(c, dict) and c.get("url") == name]
+                  if matches:
+                      candidates.append((goal, conditions, matches))
+              if len(candidates) != 1:
+                  print(f"{name}: no unique matching identifier.")
+                  incomplete = True
+                  continue
+              goal, conditions, matches = candidates[0]
+              allowed = {"exact", "contain", "start", "regexp"}
+              mode = matches[0].get("type")
+              print(f"{name}: condition={mode if isinstance(mode,str) and mode in allowed else 'other'}; action={goal.get('type') == 'action'}; single_condition={len(conditions)==1}; active={goal.get('status','Active')=='Active'}")
+              if goal.get("type") == "action" and len(conditions)==1 and isinstance(mode,str) and mode in allowed and goal.get("status","Active")=="Active" and type(goal.get("id")) is int and goal["id"]>0:
+                  found[name] = {goal["id"]}
+              else:
+                  incomplete = True
+          if incomplete:
+              sys.exit("Goal configuration needs review.")
           metrics = ",".join(f"ym:s:goal{next(iter(found[name]))}visits" for name in ("open_trip", "open_pro"))
           result = report(metrics)
           if not isinstance(result.get("totals"), list) or len(result["totals"]) != 2:

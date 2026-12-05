@@ -1,0 +1,71 @@
+name: Metrika - private access check
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/metrika-check.yml']
+  workflow_dispatch:
+permissions: {}
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Verify read-only reporting and goal configuration
+        env:
+          YANDEX_METRIKA_TOKEN: ${{ secrets.YANDEX_METRIKA_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import json, os, sys, urllib.parse, urllib.request, urllib.error
+          token = os.environ.get("YANDEX_METRIKA_TOKEN", "").strip()
+          if not token:
+              sys.exit("Missing YANDEX_METRIKA_TOKEN.")
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, req, fp, code, msg, headers, newurl):
+                  return None
+          opener = urllib.request.build_opener(NoRedirect())
+          base = "https://api-metrika.yandex.net"
+          def get(label, path, params=None):
+              url = base + path
+              if params:
+                  url += "?" + urllib.parse.urlencode(params)
+              try:
+                  request = urllib.request.Request(url, headers={"Authorization": "OAuth " + token, "Accept": "application/json"})
+                  with opener.open(request, timeout=25) as response:
+                      data = json.loads(response.read(4000000))
+              except urllib.error.HTTPError as error:
+                  sys.exit(f"{label}: HTTP {error.code}")
+              except Exception:
+                  sys.exit(f"{label}: transport or response error; response suppressed.")
+              if not isinstance(data, dict) or data.get("errors"):
+                  sys.exit(f"{label}: invalid or rejected response.")
+              return data
+          def report(metrics):
+              return get("Report", "/stat/v1/data", {"ids": "114868810", "metrics": metrics, "date1": "7daysAgo", "date2": "yesterday", "accuracy": "full", "limit": 1})
+          result = report("ym:s:visits,ym:s:users,ym:s:pageviews")
+          if not isinstance(result.get("totals"), list) or len(result["totals"]) != 3:
+              sys.exit("Unexpected report format.")
+          print("PASS: traffic report accessible; numeric results suppressed.")
+          goals = get("Goals", "/management/v1/counter/114868810/goals").get("goals")
+          if not isinstance(goals, list):
+              sys.exit("Unexpected goals response.")
+          found = {}
+          for goal in goals:
+              if not isinstance(goal, dict):
+                  continue
+              conditions = goal.get("conditions", [])
+              if not isinstance(conditions, list):
+                  continue
+              for condition in conditions:
+                  if isinstance(condition, dict) and condition.get("type") == "exact" and condition.get("url") in ("open_trip", "open_pro") and type(goal.get("id")) is int and goal["id"] > 0 and goal.get("type") == "action" and not goal.get("is_retargeting"):
+                      found.setdefault(condition["url"], set()).add(goal["id"])
+          for name in ("open_trip", "open_pro"):
+              if len(found.get(name, set())) != 1:
+                  sys.exit(f"Goal {name}: exact unique JavaScript goal not confirmed.")
+              print(f"PASS: {name} configured.")
+          metrics = ",".join(f"ym:s:goal{next(iter(found[name]))}visits" for name in ("open_trip", "open_pro"))
+          result = report(metrics)
+          if not isinstance(result.get("totals"), list) or len(result["totals"]) != 2:
+              sys.exit("Unexpected goal report format.")
+          print("PASS: goal reports accessible; no private numbers logged or stored.")
+          PY

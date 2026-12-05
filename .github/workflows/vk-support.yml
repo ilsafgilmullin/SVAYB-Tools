@@ -1,0 +1,57 @@
+name: VK - support pilot
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/vk-support.yml']
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: svayb-vk-support
+  cancel-in-progress: false
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Validate support token without accessing conversations
+        env:
+          VK_SUPPORT_TOKEN: ${{ secrets.VK_SUPPORT_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import sys
+          import urllib.parse
+          import urllib.request
+          import urllib.error
+
+          token = os.environ.get("VK_SUPPORT_TOKEN", "").strip()
+          if not token:
+              sys.exit("VK_SUPPORT_TOKEN is missing.")
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, req, fp, code, msg, headers, newurl):
+                  return None
+          data = urllib.parse.urlencode({"access_token": token, "v": "5.199"}).encode("utf-8")
+          req = urllib.request.Request("https://api.vk.com/method/groups.getTokenPermissions", data=data, method="POST")
+          try:
+              with urllib.request.build_opener(NoRedirect()).open(req, timeout=20) as response:
+                  result = json.loads(response.read(1048576))
+          except urllib.error.HTTPError as error:
+              sys.exit(f"HTTP error {error.code}")
+          except Exception:
+              sys.exit("Network or invalid response; no private data logged.")
+          if not isinstance(result, dict):
+              sys.exit("Unexpected response.")
+          if "error" in result:
+              error = result["error"]
+              code = error.get("error_code") if isinstance(error, dict) else None
+              sys.exit(f"VK API error {code if type(code) is int else 'unknown'}")
+          payload = result.get("response")
+          if not isinstance(payload, dict) or not isinstance(payload.get("permissions"), list):
+              sys.exit("Unexpected permission response.")
+          names = {p.get("name") for p in payload["permissions"] if isinstance(p, dict) and isinstance(p.get("name"), str)}
+          if "messages" not in names:
+              sys.exit("Messages permission not confirmed.")
+          print("PASS: community token has messages permission. No conversations accessed; no messages sent.")
+          PY

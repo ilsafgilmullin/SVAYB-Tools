@@ -127,6 +127,7 @@ test('recover corrupt storage, reject conflicts and keep form input on quota fai
   const second=await context.newPage();
   await second.goto('/trip2/');
   await action(second,'archive').click();
+  await expect(second.locator('.trip-card').first()).toContainText('В архиве');
   await action(page,'duplicate').click();
   await expect(page.locator('#notice')).toContainText('другой вкладке');
   await expect(page.locator('.trip-card')).toHaveCount(2);
@@ -177,7 +178,7 @@ test('mobile navigation, keyboard, accessibility and demo screenshots',async({pa
   await nav(page,'overview');
   await page.addScriptTag({path:require.resolve('axe-core/axe.min.js')});
   const accessibility=await page.evaluate(async()=>await axe.run({runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}}));
-  expect(accessibility.violations.map(v=>v.id)).toEqual([]);
+  expect(accessibility.violations.map(v=>[v.id,v.nodes.map(n=>n.target)])).toEqual([]);
   await page.getByRole('button',{name:'Тёмная тема'}).click();
   await page.screenshot({path:'test-results/desktop-dark-overview.png',fullPage:true});
   for(const width of [320,360,390,412,768,1440]){

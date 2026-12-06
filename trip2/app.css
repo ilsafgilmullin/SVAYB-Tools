@@ -7,3 +7,5 @@ nav button svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width
 nav button{min-height:44px}.day-group{padding-top:18px;border-top:1px solid var(--line);margin-top:18px}.external{display:inline-flex;min-height:44px;align-items:center}
 dialog{max-height:calc(100dvh - 24px);overscroll-behavior:contain}.grid .card{overflow-wrap:anywhere}progress{width:100%;accent-color:var(--accent)}
 @media(max-width:760px){#bottom-nav{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));overflow:visible}#bottom-nav button{width:100%;min-width:0;padding:5px 0;font-size:clamp(9px,2.7vw,12px)}#bottom-nav button svg{display:block;margin:0 auto 2px}main{padding-bottom:calc(98px + env(safe-area-inset-bottom))}}
+
+[hidden]{display:none!important}

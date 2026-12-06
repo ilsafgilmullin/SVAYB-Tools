@@ -30,9 +30,17 @@ function save() {
 function withWriteLock(action) {
   return navigator.locks?.request ? navigator.locks.request(S.KEY, action) : Promise.resolve().then(action);
 }
-const navs=[['trips','Поездки'],['overview','Обзор'],['finance','Финансы'],['plan','План'],['bookings','Брони'],['lists','Списки'],['settings','Настройки']];function nav(){for(const id of ['side-nav','bottom-nav'])$(id).innerHTML=navs.map(([key,label])=>`<button data-nav="${key}" ${screen===key?'aria-current="page"':''}>${label}</button>`).join('');$('trip-name').textContent=current()?.name||'Ваши путешествия'}
+const navs=[['trips','Поездки'],['overview','Обзор'],['finance','Финансы'],['plan','План'],['bookings','Бронирования'],['lists','Списки'],['settings','Настройки']];
+const mobileNav=[['overview','Обзор'],['plan','План'],['finance','Финансы'],['bookings','Бронирования'],['more','Ещё']];
+const iconPaths={overview:'M3 11 12 3l9 8v9h-6v-6H9v6H3z',plan:'M4 6h16v14H4z M8 3v6m8-6v6M4 11h16',finance:'M4 6h16v14H4z M4 10h16m-6 5h3',bookings:'M3 7h18v4a2 2 0 0 0 0 4v3H3v-3a2 2 0 0 0 0-4z',more:'M4 12h2m5 0h2m5 0h2'};
+function nav(){
+  const markup=items=>items.map(([key,label])=>`<button data-nav="${key}" ${screen===key?'aria-current="page"':''}>${iconPaths[key]?`<svg aria-hidden="true" viewBox="0 0 24 24"><path d="${iconPaths[key]}"/></svg>`:''}<span>${label}</span></button>`).join('');
+  $('side-nav').innerHTML=markup(navs);
+  $('bottom-nav').innerHTML=markup(mobileNav);
+  $('trip-name').textContent=current()?.name||'Ваши путешествия';
+}
 const heading=(k,title,desc,btn='')=>`<div class="page-head"><div><span class="eyebrow">${esc(k)}</span><h1>${esc(title)}</h1><p>${esc(desc)}</p></div>${btn}</div>`,button=(action,label,cls='ghost',id='')=>`<button type="button" class="${cls}" data-action="${action}" data-id="${esc(id)}">${esc(label)}</button>`,row=(title,sub,actions)=>`<div class="list-row"><div><strong>${esc(title)}</strong><br><small>${esc(sub)}</small></div><div class="actions">${actions}</div></div>`,field=(label,name,value='',type='text',extra='')=>`<label>${esc(label)}<input name="${name}" type="${type}" value="${esc(value)}" ${extra}></label>`,textarea=(label,name,value='')=>`<label>${label}<textarea name="${name}" maxlength="2000">${esc(value)}</textarea></label>`,select=(label,name,options,value)=>`<label>${label}<select name="${name}">${options.map(([v,t])=>`<option value="${esc(v)}" ${v===value?'selected':''}>${esc(t)}</option>`).join('')}</select></label>`;
-function dialog(title,content,fn){$('dialog-content').innerHTML=`<h2>${esc(title)}</h2><p id="form-error" role="alert" class="bad"></p>${content}`;handler=fn;modal.showModal()};$('cancel').onclick=()=>modal.close();function reconcile(target,snapshot){if(Array.isArray(target)){while(target.length>snapshot.length)target.pop();snapshot.forEach((v,i)=>{if(v&&typeof v==='object'&&target[i]&&typeof target[i]==='object')reconcile(target[i],v);else target[i]=v});return}for(const k of Object.keys(target))if(!(k in snapshot))delete target[k];for(const k of Object.keys(snapshot)){const v=snapshot[k];if(v&&typeof v==='object'&&target[k]&&typeof target[k]==='object')reconcile(target[k],v);else target[k]=v}}
+function dialog(title,content,fn){$('dialog-content').innerHTML=`<h2 id="dialog-title">${esc(title)}</h2><p id="form-error" role="alert" class="bad"></p>${content}`;handler=fn;modal.showModal()};$('cancel').onclick=()=>modal.close();function reconcile(target,snapshot){if(Array.isArray(target)){while(target.length>snapshot.length)target.pop();snapshot.forEach((v,i)=>{if(v&&typeof v==='object'&&target[i]&&typeof target[i]==='object')reconcile(target[i],v);else target[i]=v});return}for(const k of Object.keys(target))if(!(k in snapshot))delete target[k];for(const k of Object.keys(snapshot)){const v=snapshot[k];if(v&&typeof v==='object'&&target[k]&&typeof target[k]==='object')reconcile(target[k],v);else target[k]=v}}
 form.onsubmit = async event => {
   event.preventDefault();
   if (submitting) return;
@@ -56,7 +64,9 @@ form.onsubmit = async event => {
 };
 function days(t){if(!t.start||!t.end)return Number.isInteger(t.legacyRemaining)?t.legacyRemaining:0;const now=new Date(),today=Date.UTC(now.getFullYear(),now.getMonth(),now.getDate()),start=Date.parse(t.start),end=Date.parse(t.end);return Math.max(0,Math.min(3650,Math.floor((end-Math.max(today,start))/86400000)+1))}
 function calc(t){return F.calculate({budget:t.budget,reserve:t.reserve,people:t.people,daysLeft:days(t),expenses:t.expenses,obligations:t.obligations})}
-function render(){nav();const t=current();if(!t&& !['trips','settings'].includes(screen)){screen='trips';nav()}if(screen==='trips'){
+function render(){nav();const t=current();if(!t&& !['trips','settings','more'].includes(screen)){screen='trips';nav()}if(screen==='more'){
+app.innerHTML=heading('СЕРВИС','Ещё','Поездки, подготовка и данные')+`<div class="card actions">${[['trips','Мои путешествия'],['lists','Чек-листы'],['settings','Настройки']].filter(([key])=>key!=='lists'||t).map(([key,title])=>`<button class="ghost" data-nav="${key}">${title}</button>`).join('')}</div>`;return;
+}if(screen==='trips'){
 app.innerHTML=heading('ВАШИ ПЛАНЫ','Мои путешествия','Все ваши поездки в одном месте',button('new','Создать путешествие','primary'))+(book.trips.length?`<div class="grid">${book.trips.map(x=>`<article class="card trip-card"><span class="eyebrow">${x.archived?'В архиве':'Путешествие'}</span><h2>${esc(x.name)}</h2><p class="muted">${esc([x.city,x.country].filter(Boolean).join(', ')||'Направление не указано')}</p><p class="muted">${esc(x.start||'Дата не указана')} ${x.end?'— '+esc(x.end):''}</p><strong>${money(x.budget)}</strong><div class="actions">${button('open','Открыть','primary',x.id)}${button('duplicate','Дублировать','ghost',x.id)}${button('archive',x.archived?'Вернуть':'В архив','ghost',x.id)}${button('delete-trip','Удалить','danger',x.id)}</div></article>`).join('')}</div>`:`<div class="card empty"><h2>Пора спланировать поездку</h2><p>Добавьте место, даты и бюджет. Все записи сохранятся в этом браузере.</p>${button('new','Создать путешествие','primary')}</div>`);return}
 if(screen==='settings'){let legacy=false;try{legacy=!!S.legacy(localStorage)}catch(_){} app.innerHTML=heading('ДАННЫЕ','Настройки','Резервная копия и перенос данных')+`<div class="grid"><section class="card"><h2>Резервная копия</h2><p class="muted">Копия содержит все поездки и не зашифрована. Храните её в надёжном месте.</p><div class="actions">${button('export','Скачать копию','primary')}${button('import','Восстановить')}${blocked&&expectedRaw!==null?button('export-damaged','Скачать исходную запись'):''}</div></section><section class="card"><h2>Перенос из прежней версии</h2><p class="muted">Прежние данные останутся в браузере. Плановые и фактические расходы переносятся отдельно.</p><div class="actions">${legacy&&!book.legacyImported?button('migrate','Перенести поездку','primary'):esc(book.legacyImported?'Поездка уже перенесена.':'Данные прежней версии не найдены.')}</div></section></div>`;return}
 if(!t)return;
@@ -241,7 +251,7 @@ $('file').onchange = async event => {
 window.addEventListener('storage', event => {
   if (event.key === S.KEY || event.key === null) notice('Данные изменились в другой вкладке. Обновите страницу перед редактированием.');
 });
-document.addEventListener('click',async e=>{let n=e.target.closest('[data-nav]');if(n){screen=n.dataset.nav;render();return}let b=e.target.closest('[data-action]');if(!b)return;const a=b.dataset.action,id=b.dataset.id;
+document.addEventListener('click',async e=>{let n=e.target.closest('[data-nav]');if(n){screen=n.dataset.nav;render();const h=app.querySelector('h1');h?.setAttribute('tabindex','-1');h?.focus();return}let b=e.target.closest('[data-action]');if(!b)return;const a=b.dataset.action,id=b.dataset.id;
 const action = () => {
 const t=current(), before=structuredClone(book), previousScreen=screen;
 try {

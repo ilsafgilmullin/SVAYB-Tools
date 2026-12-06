@@ -2,3 +2,8 @@
 meter{width:100%;height:14px;accent-color:var(--accent)}
 .print-report{display:none}
 @media print{body{background:white;color:black}.shell{display:none}.print-report{display:block}.print-report p{break-inside:avoid;color:black}}
+.brand,.mobile-brand{align-items:center;gap:8px}.brand{display:flex}.brand svg,.mobile-brand svg{width:26px;height:26px;vertical-align:middle}
+nav button svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linejoin:round;stroke-linecap:round;vertical-align:middle;margin-right:8px}
+nav button{min-height:44px}.day-group{padding-top:18px;border-top:1px solid var(--line);margin-top:18px}.external{display:inline-flex;min-height:44px;align-items:center}
+dialog{max-height:calc(100dvh - 24px);overscroll-behavior:contain}.grid .card{overflow-wrap:anywhere}progress{width:100%;accent-color:var(--accent)}
+@media(max-width:760px){#bottom-nav{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));overflow:visible}#bottom-nav button{width:100%;min-width:0;padding:5px 0;font-size:clamp(9px,2.7vw,12px)}#bottom-nav button svg{display:block;margin:0 auto 2px}main{padding-bottom:calc(98px + env(safe-area-inset-bottom))}}

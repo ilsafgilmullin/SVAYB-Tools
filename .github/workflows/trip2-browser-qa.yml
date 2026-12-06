@@ -21,6 +21,25 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: Run browser scenarios
         run: npx playwright test
+      - name: Measure mobile Lighthouse
+        if: always() && !cancelled()
+        run: |
+          set -e
+          mkdir -p test-results
+          python3 -m http.server 8766 --bind 127.0.0.1 > /tmp/trip-lighthouse-server.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid"' EXIT
+          for i in {1..20}; do
+            if curl -fsS http://127.0.0.1:8766/trip2/ -o /dev/null; then break; fi
+            sleep 1
+          done
+          export CHROME_PATH="$(node -p "require('playwright').chromium.executablePath()")"
+          for entry in home trip; do
+            path=
+            if [ "$entry" = trip ]; then path=trip2/; fi
+            npx --no-install lighthouse "http://127.0.0.1:8766/${path}" --quiet --chrome-flags="--headless --no-sandbox" --only-categories=performance,accessibility --output=json --output-path="test-results/lighthouse-${entry}.json"
+            node -e 'const r=require("./test-results/lighthouse-"+process.argv[1]+".json");for(const [k,v] of Object.entries(r.categories))console.log(process.argv[1],k,Math.round(v.score*100))' "$entry"
+          done
       - name: Upload screenshots, report and diagnostics
         if: always()
         uses: actions/upload-artifact@v4

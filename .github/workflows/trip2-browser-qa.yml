@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [wip/trip-2.0-master]
-    paths: ['trip2/**', 'scripts/browser/**', 'playwright.config.cjs', '.github/workflows/trip2-browser-qa.yml']
+    paths: ['trip2/**', 'index.html', 'theme.js', 'assets/**', 'scripts/browser/**', 'playwright.config.cjs', '.github/workflows/trip2-browser-qa.yml']
 permissions:
   contents: read
 jobs:
@@ -16,7 +16,7 @@ jobs:
         with:
           node-version: '22.14.0'
       - name: Install pinned Playwright
-        run: npm install --no-save --no-package-lock @playwright/test@1.51.1
+        run: npm install --no-save --no-package-lock @playwright/test@1.51.1 axe-core@4.10.3 lighthouse@12.6.1
       - name: Install Chromium and OS dependencies
         run: npx playwright install --with-deps chromium
       - name: Run browser scenarios

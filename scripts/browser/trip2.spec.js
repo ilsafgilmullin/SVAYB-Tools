@@ -59,6 +59,14 @@ const submit=page=>page.locator('dialog').getByRole('button',{name:'Сохран
 test('edit trips, pay a booking in parts, plan a paid event and edit a template',async({page})=>{
   await seed(page);
   await nav(page,'trips');
+  await action(page,'new').click();
+  await page.locator('dialog').getByLabel('Название').fill('Создана через форму');
+  await submit(page);
+  await expect(page.getByRole('heading',{name:'Создана через форму'})).toBeVisible();
+  await nav(page,'trips');
+  page.once('dialog',d=>d.accept());
+  await page.locator('.trip-card').filter({hasText:'Создана через форму'}).getByRole('button',{name:'Удалить'}).click();
+  await expect(page.locator('.trip-card')).toHaveCount(2);
   await page.locator('.trip-card').filter({hasText:'Вторая поездка'}).getByRole('button',{name:'Открыть'}).click();
   await expect(page.getByRole('heading',{name:'Вторая поездка'})).toBeVisible();
   await action(page,'edit-trip').click();
@@ -185,9 +193,25 @@ test('mobile navigation, keyboard, accessibility and demo screenshots',async({pa
   await page.getByRole('button',{name:'Чек-листы'}).press('Enter');
   await expect(page.getByRole('heading',{name:'Чек-листы'})).toBeVisible();
   await page.screenshot({path:'test-results/mobile-dark-list.png',fullPage:true});
+  for(const screen of ['overview','finance','plan','bookings']){
+    await page.locator(`#bottom-nav [data-nav="${screen}"]`).click();
+    await page.screenshot({path:`test-results/mobile-dark-${screen}.png`,fullPage:true});
+  }
   await page.goto('/');
   await page.screenshot({path:'test-results/mobile-landing.png',fullPage:true});
   await page.setViewportSize({width:1440,height:1000});
   await page.screenshot({path:'test-results/desktop-landing.png',fullPage:true});
   expect(errors).toEqual([]);
+});
+
+test('import a v1 backup from a file without replacing current trips',async({page})=>{
+  await seed(page);
+  await nav(page,'settings');
+  // The chooser mode normally comes from the adjacent button.
+  await page.evaluate(()=>document.querySelector('[data-action="import-legacy"]').click());
+  page.once('dialog',d=>d.accept());
+  const old={version:1,name:'Из файла',budget:500,people:1,days:2,remaining:0,items:[]};
+  await page.locator('#file').setInputFiles({name:'old.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(old))});
+  await expect(page.locator('.trip-card')).toHaveCount(3);
+  await expect(page.getByRole('heading',{name:'Из файла'})).toBeVisible();
 });

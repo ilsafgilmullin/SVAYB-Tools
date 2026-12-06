@@ -36,5 +36,18 @@
     if (!Number.isSafeInteger(free)) throw new RangeError('Слишком большая сумма');
     return {spent, outstanding, free, daily: daysLeft ? Math.floor(Math.max(0, free) / daysLeft) : 0, perPerson: Math.floor(spent / people), forecast: sum(spent,outstanding), overspent: free < 0};
   }
-  return {parseMoney, calculate};
+  function settlement(obligation, expenses) {
+    const paid = expenses.filter(e => e.obligationId === obligation.id)
+      .reduce((total, expense) => sum(total, amount(expense.amount)), 0);
+    return {paid, remaining: Math.max(0, amount(obligation.amount) - paid)};
+  }
+  function csv(rows) {
+    const cell = value => {
+      let text = String(value ?? '');
+      if (typeof value !== 'number' && /^[\s\uFEFF]*[=+@\-]|^[\t\r\n]/u.test(text)) text = "'" + text;
+      return '"' + text.replaceAll('"', '""') + '"';
+    };
+    return '\uFEFF' + rows.map(row => row.map(cell).join(';')).join('\r\n');
+  }
+  return {parseMoney, calculate, settlement, csv};
 });
